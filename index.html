@@ -1,0 +1,628 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Car Acceleration Speed Applet</title>
+  <style>
+    :root {
+      --ink: #24242a;
+      --muted: #5c6472;
+      --blue: #23458f;
+      --blue-soft: #e8edf8;
+      --road: #4a4d54;
+      --gold: #f2bd4b;
+      --red: #d9253d;
+      --green: #508d5a;
+      --panel: #eef2fa;
+      --line: #6a7fb8;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      color: var(--ink);
+      background: #ffffff;
+      font-family: Arial, Helvetica, sans-serif;
+    }
+
+    main {
+      width: min(1180px, calc(100vw - 24px));
+      margin: 12px auto;
+      border: 2px solid #8e8e8e;
+      background: #fff;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 18px 24px;
+      background: var(--panel);
+      border-bottom: 3px solid var(--line);
+      flex-wrap: wrap;
+    }
+
+    button {
+      border: 0;
+      border-radius: 5px;
+      background: var(--blue);
+      color: #fff;
+      font-weight: 700;
+      font-size: clamp(18px, 2.4vw, 28px);
+      padding: 12px 22px;
+      cursor: pointer;
+      box-shadow: inset 0 0 0 1px rgba(255,255,255,.12);
+    }
+
+    button.secondary {
+      background: #5b6474;
+      font-size: clamp(16px, 1.9vw, 22px);
+      padding: 11px 18px;
+    }
+
+    button:focus-visible,
+    input:focus-visible {
+      outline: 4px solid rgba(35, 69, 143, .28);
+      outline-offset: 3px;
+    }
+
+    .problem {
+      padding: 24px 36px 22px;
+      border-bottom: 3px solid var(--line);
+      font-family: Georgia, 'Times New Roman', serif;
+      font-size: clamp(25px, 3vw, 42px);
+      line-height: 1.38;
+      color: #2d2d31;
+    }
+
+    .workspace {
+      display: grid;
+      grid-template-columns: minmax(0, 1.35fr) minmax(300px, .85fr);
+      min-height: 540px;
+    }
+
+    .scene {
+      padding: 18px;
+      border-right: 3px solid var(--line);
+      min-width: 0;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      aspect-ratio: 16 / 10;
+      border: 1px solid #c6c9d0;
+      background: #fbfcff;
+    }
+
+    .side {
+      background: var(--panel);
+      padding: 22px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 22px;
+      min-width: 0;
+    }
+
+    .readout {
+      background: #fff;
+      border: 2px solid #d5daea;
+      border-radius: 6px;
+      padding: 18px;
+    }
+
+    .label {
+      color: var(--muted);
+      font-size: 15px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: .06em;
+      margin-bottom: 8px;
+    }
+
+    .speed {
+      font-family: Georgia, 'Times New Roman', serif;
+      font-size: clamp(30px, 4vw, 52px);
+      color: var(--blue);
+      line-height: 1.05;
+      white-space: nowrap;
+    }
+
+    .formula {
+      font-family: Georgia, 'Times New Roman', serif;
+      font-size: clamp(22px, 2.3vw, 32px);
+      line-height: 1.65;
+      color: #34343a;
+    }
+
+    .formula .answer {
+      color: var(--red);
+      font-weight: 700;
+    }
+
+    .controls {
+      display: grid;
+      gap: 12px;
+    }
+
+    .slider-row {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 14px;
+      align-items: center;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--blue);
+    }
+
+    .time {
+      font-family: Georgia, 'Times New Roman', serif;
+      font-size: 28px;
+      min-width: 86px;
+      text-align: right;
+    }
+
+    .note {
+      color: var(--muted);
+      font-size: 16px;
+      line-height: 1.45;
+    }
+
+    @media (max-width: 850px) {
+      .workspace {
+        grid-template-columns: 1fr;
+      }
+
+      .scene {
+        border-right: 0;
+        border-bottom: 3px solid var(--line);
+      }
+
+      .problem {
+        padding: 20px 24px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <section class="topbar" aria-label="Controls">
+      <button id="runButton" type="button">Run 3 seconds</button>
+      <button id="resetButton" class="secondary" type="button">Reset</button>
+    </section>
+
+    <section class="problem">
+      A car is travelling in a town with speed 13.5 m s<sup>-1</sup>. When the car leaves the town, it accelerates at
+      <em>a</em> = 4 m s<sup>-2</sup>. Find the speed 3 s after it starts accelerating.
+    </section>
+
+    <section class="workspace">
+      <div class="scene">
+        <canvas id="sceneCanvas" width="1120" height="700" aria-label="Car accelerating after leaving town"></canvas>
+      </div>
+
+      <aside class="side">
+        <div class="readout">
+          <div class="label">Current speed</div>
+          <div class="speed"><span id="speedValue">13.5</span> m s<sup>-1</sup></div>
+        </div>
+
+        <div class="controls">
+          <div class="label">Time after leaving town</div>
+          <div class="slider-row">
+            <input id="timeSlider" type="range" min="0" max="300" step="1" value="0" aria-label="Time in seconds">
+            <div class="time"><span id="timeValue">0.0</span> s</div>
+          </div>
+        </div>
+
+        <div class="readout formula" aria-live="polite">
+          <div><em>v</em> = <em>u</em> + <em>at</em></div>
+          <div><em>v</em> = 13.5 + 4(<span id="formulaTime">0.0</span>)</div>
+          <div><em>v</em> = <span id="formulaSpeed">13.5</span> m s<sup>-1</sup></div>
+          <div id="targetLine" class="answer" hidden>At 3 s, <em>v</em> = 25.5 m s<sup>-1</sup>.</div>
+        </div>
+
+        <div class="note">
+          The acceleration is constant, so the speed increases by 4 m s<sup>-1</sup> every second after the car leaves town.
+        </div>
+      </aside>
+    </section>
+  </main>
+
+  <script>
+    const initialSpeed = 13.5;
+    const acceleration = 4;
+    const targetTime = 3;
+
+    const canvas = document.getElementById('sceneCanvas');
+    const ctx = canvas.getContext('2d');
+    const slider = document.getElementById('timeSlider');
+    const speedValue = document.getElementById('speedValue');
+    const timeValue = document.getElementById('timeValue');
+    const formulaTime = document.getElementById('formulaTime');
+    const formulaSpeed = document.getElementById('formulaSpeed');
+    const targetLine = document.getElementById('targetLine');
+    const runButton = document.getElementById('runButton');
+    const resetButton = document.getElementById('resetButton');
+
+    let animationFrame = null;
+    let animationStart = 0;
+    let animationFrom = 0;
+
+    function finalSpeed(t) {
+      return initialSpeed + acceleration * t;
+    }
+
+    function fmt(value) {
+      return Number(value.toFixed(1)).toFixed(1);
+    }
+
+    function setTime(t) {
+      const clamped = Math.max(0, Math.min(targetTime, t));
+      slider.value = Math.round(clamped * 100);
+      const v = finalSpeed(clamped);
+      timeValue.textContent = fmt(clamped);
+      formulaTime.textContent = fmt(clamped);
+      speedValue.textContent = fmt(v);
+      formulaSpeed.textContent = fmt(v);
+      targetLine.hidden = clamped < targetTime - 0.001;
+      draw(clamped);
+    }
+
+    function stopAnimation() {
+      if (animationFrame !== null) {
+        cancelAnimationFrame(animationFrame);
+        animationFrame = null;
+      }
+    }
+
+    function runAnimation() {
+      stopAnimation();
+      animationFrom = Number(slider.value) / 100;
+      animationStart = performance.now();
+      const duration = Math.max(500, (targetTime - animationFrom) * 900);
+
+      function tick(now) {
+        const p = Math.min(1, (now - animationStart) / duration);
+        const eased = 1 - Math.pow(1 - p, 3);
+        setTime(animationFrom + (targetTime - animationFrom) * eased);
+        if (p < 1) {
+          animationFrame = requestAnimationFrame(tick);
+        } else {
+          animationFrame = null;
+          setTime(targetTime);
+        }
+      }
+
+      animationFrame = requestAnimationFrame(tick);
+    }
+
+    function drawArrow(x1, y1, x2, y2, color, width) {
+      const angle = Math.atan2(y2 - y1, x2 - x1);
+      const head = 13;
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.fillStyle = color;
+      ctx.lineWidth = width;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(x2, y2);
+      ctx.lineTo(x2 - head * Math.cos(angle - Math.PI / 6), y2 - head * Math.sin(angle - Math.PI / 6));
+      ctx.lineTo(x2 - head * Math.cos(angle + Math.PI / 6), y2 - head * Math.sin(angle + Math.PI / 6));
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawCar(x, y, scale) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(scale, scale);
+
+      ctx.strokeStyle = 'rgba(35, 69, 143, .35)';
+      ctx.lineWidth = 5;
+      ctx.lineCap = 'round';
+      for (const offset of [-34, -14, 6]) {
+        ctx.beginPath();
+        ctx.moveTo(-118, offset);
+        ctx.lineTo(-74, offset);
+        ctx.stroke();
+      }
+
+      ctx.fillStyle = '#d9253d';
+      ctx.strokeStyle = '#1d2027';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(-62, -24);
+      ctx.lineTo(42, -24);
+      ctx.quadraticCurveTo(70, -19, 82, 4);
+      ctx.lineTo(70, 16);
+      ctx.lineTo(-62, 16);
+      ctx.quadraticCurveTo(-72, 16, -72, 6);
+      ctx.lineTo(-72, -14);
+      ctx.quadraticCurveTo(-72, -24, -62, -24);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#f8d75b';
+      ctx.beginPath();
+      ctx.moveTo(-35, -24);
+      ctx.lineTo(-14, -55);
+      ctx.lineTo(31, -55);
+      ctx.lineTo(53, -24);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#a7d6f7';
+      ctx.beginPath();
+      ctx.moveTo(-22, -29);
+      ctx.lineTo(-10, -48);
+      ctx.lineTo(11, -48);
+      ctx.lineTo(11, -29);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(18, -48);
+      ctx.lineTo(36, -29);
+      ctx.lineTo(18, -29);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#20232b';
+      ctx.beginPath();
+      ctx.roundRect(66, -14, 16, 18, 5);
+      ctx.fill();
+
+      ctx.fillStyle = '#f7f2a1';
+      ctx.beginPath();
+      ctx.ellipse(80, -5, 8, 5, -0.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#740f22';
+      ctx.beginPath();
+      ctx.roundRect(-73, -7, 7, 18, 3);
+      ctx.fill();
+
+      ctx.strokeStyle = 'rgba(255,255,255,.45)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-55, -18);
+      ctx.quadraticCurveTo(-5, -11, 58, -17);
+      ctx.stroke();
+
+      ctx.fillStyle = '#1d2027';
+      for (const wx of [-35, 35]) {
+        ctx.beginPath();
+        ctx.arc(wx, 17, 16, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#cfd3dc';
+        ctx.beginPath();
+        ctx.arc(wx, 17, 7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#1d2027';
+      }
+
+      ctx.restore();
+    }
+
+    function drawTown(x, groundY) {
+      ctx.save();
+      ctx.fillStyle = '#7897c7';
+      ctx.strokeStyle = '#465a82';
+      ctx.lineWidth = 2;
+      const buildings = [
+        [x, groundY - 88, 56, 88],
+        [x + 62, groundY - 128, 62, 128],
+        [x + 132, groundY - 72, 52, 72]
+      ];
+      buildings.forEach((b, i) => {
+        ctx.fillStyle = i === 1 ? '#6d84b5' : '#829ed0';
+        ctx.fillRect(...b);
+        ctx.strokeRect(...b);
+      });
+      ctx.fillStyle = '#f5e9a7';
+      for (let i = 0; i < 8; i += 1) {
+        const bx = x + 12 + (i % 2) * 78;
+        const by = groundY - 108 + Math.floor(i / 2) * 26;
+        ctx.fillRect(bx, by, 18, 13);
+      }
+
+      ctx.strokeStyle = '#2d2d31';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(x + 210, groundY);
+      ctx.lineTo(x + 210, groundY - 160);
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = '#23458f';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.roundRect(x + 150, groundY - 164, 120, 54, 8);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#23458f';
+      ctx.font = '700 24px Arial';
+      ctx.textAlign = 'center';
+      ctx.fillText('Town', x + 210, groundY - 130);
+      ctx.restore();
+    }
+
+    function drawGraph(t) {
+      const gx = 685;
+      const gy = 80;
+      const gw = 360;
+      const gh = 250;
+      const maxV = 28;
+
+      ctx.save();
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = '#d3d8e6';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(gx - 20, gy - 30, gw + 55, gh + 72, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      drawArrow(gx, gy + gh, gx + gw, gy + gh, '#32343a', 3);
+      drawArrow(gx, gy + gh, gx, gy, '#32343a', 3);
+
+      ctx.fillStyle = '#32343a';
+      ctx.font = '700 21px Arial';
+      ctx.textAlign = 'center';
+      ctx.fillText('t (s)', gx + gw - 5, gy + gh + 38);
+      ctx.save();
+      ctx.translate(gx - 48, gy + 90);
+      ctx.rotate(-Math.PI / 2);
+      ctx.fillText('v (m/s)', 0, 0);
+      ctx.restore();
+
+      ctx.font = '18px Arial';
+      ctx.textAlign = 'center';
+      for (let i = 0; i <= 3; i += 1) {
+        const x = gx + (i / 3) * (gw - 22);
+        ctx.strokeStyle = '#32343a';
+        ctx.beginPath();
+        ctx.moveTo(x, gy + gh - 6);
+        ctx.lineTo(x, gy + gh + 6);
+        ctx.stroke();
+        ctx.fillText(String(i), x, gy + gh + 28);
+      }
+
+      const y0 = gy + gh - (initialSpeed / maxV) * (gh - 20);
+      const y3 = gy + gh - (finalSpeed(targetTime) / maxV) * (gh - 20);
+      const x3 = gx + (gw - 22);
+
+      ctx.strokeStyle = '#9ca7bd';
+      ctx.setLineDash([6, 7]);
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(gx, y0);
+      ctx.lineTo(x3, y0);
+      ctx.moveTo(gx, y3);
+      ctx.lineTo(x3, y3);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = '#5c6472';
+      ctx.textAlign = 'right';
+      ctx.fillText('13.5', gx - 8, y0 + 6);
+      ctx.fillText('25.5', gx - 8, y3 + 6);
+
+      const currentX = gx + (t / targetTime) * (gw - 22);
+      const currentY = gy + gh - (finalSpeed(t) / maxV) * (gh - 20);
+
+      ctx.strokeStyle = '#23458f';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(gx, y0);
+      ctx.lineTo(currentX, currentY);
+      ctx.stroke();
+
+      ctx.fillStyle = '#d9253d';
+      ctx.strokeStyle = '#111';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(currentX, currentY, 9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#23458f';
+      ctx.font = '700 20px Georgia, serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('velocity-time graph', gx + 28, gy - 5);
+      ctx.restore();
+    }
+
+    function draw(t) {
+      const w = canvas.width;
+      const h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+
+      const sky = ctx.createLinearGradient(0, 0, 0, 420);
+      sky.addColorStop(0, '#eaf5ff');
+      sky.addColorStop(1, '#ffffff');
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, w, 420);
+
+      const groundY = 500;
+      ctx.fillStyle = '#6aa66d';
+      ctx.fillRect(0, groundY - 18, w, 130);
+      ctx.fillStyle = '#4a4d54';
+      ctx.fillRect(0, groundY, w, 150);
+      ctx.strokeStyle = '#f2bd4b';
+      ctx.setLineDash([42, 34]);
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(0, groundY + 68);
+      ctx.lineTo(w, groundY + 68);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      drawTown(45, groundY);
+
+      ctx.fillStyle = '#2f343c';
+      ctx.font = '700 30px Arial';
+      ctx.textAlign = 'left';
+      ctx.fillText('Acceleration begins here', 292, groundY - 138);
+      drawArrow(475, groundY - 126, 332, groundY - 12, '#2f343c', 3);
+
+      const roadStart = 330;
+      const roadEnd = 985;
+      const carX = roadStart + (t / targetTime) * (roadEnd - roadStart);
+      drawCar(carX, groundY + 46, 1.05);
+
+      const v = finalSpeed(t);
+      const arrowLen = 120 + (v - initialSpeed) * 9;
+      drawArrow(carX - 20, groundY - 30, carX - 20 + arrowLen, groundY - 30, '#d9253d', 6);
+      ctx.fillStyle = '#d9253d';
+      ctx.font = '700 30px Georgia, serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(`${fmt(v)} m s\u207B\u00B9`, carX - 20 + arrowLen / 2, groundY - 52);
+
+      drawGraph(t);
+    }
+
+    slider.addEventListener('input', () => {
+      stopAnimation();
+      setTime(Number(slider.value) / 100);
+    });
+
+    runButton.addEventListener('click', runAnimation);
+
+    resetButton.addEventListener('click', () => {
+      stopAnimation();
+      setTime(0);
+    });
+
+    if (!CanvasRenderingContext2D.prototype.roundRect) {
+      CanvasRenderingContext2D.prototype.roundRect = function roundRect(x, y, width, height, radius) {
+        const r = Math.min(radius, width / 2, height / 2);
+        this.beginPath();
+        this.moveTo(x + r, y);
+        this.arcTo(x + width, y, x + width, y + height, r);
+        this.arcTo(x + width, y + height, x, y + height, r);
+        this.arcTo(x, y + height, x, y, r);
+        this.arcTo(x, y, x + width, y, r);
+        this.closePath();
+        return this;
+      };
+    }
+
+    setTime(0);
+  </script>
+</body>
+</html>
